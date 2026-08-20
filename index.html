@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Founder Command Center</title>
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --bg-panel: #1e293b;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+            --danger: #ef4444;
+            --success: #10b981;
+            --border: #334155;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        
+        body { background-color: var(--bg-dark); color: var(--text-main); display: flex; height: 100vh; overflow: hidden; }
+
+        /* Sidebar */
+        .sidebar { width: 280px; background-color: var(--bg-panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+        .sidebar-header { padding: 20px; border-bottom: 1px solid var(--border); font-weight: bold; font-size: 1.2rem; }
+        .nav-item { padding: 12px 20px; cursor: pointer; border-bottom: 1px solid var(--border); color: var(--text-muted); transition: 0.2s; }
+        .nav-item:hover, .nav-item.active { background-color: rgba(59, 130, 246, 0.1); color: var(--text-main); border-left: 4px solid var(--accent); }
+        .project-list { flex: 1; overflow-y: auto; }
+        .add-btn { background: var(--accent); color: white; border: none; padding: 15px; cursor: pointer; font-weight: bold; font-size: 1rem; transition: 0.2s; }
+        .add-btn:hover { background: var(--accent-hover); }
+
+        /* Main Content */
+        .main-content { flex: 1; display: flex; flex-direction: column; overflow-y: auto; padding: 40px; }
+        .header-area { margin-bottom: 30px; }
+        .header-area h1 { font-size: 2rem; margin-bottom: 10px; }
+        .header-area p { color: var(--text-muted); }
+
+        /* Cards & Forms */
+        .card { background: var(--bg-panel); border-radius: 8px; padding: 20px; margin-bottom: 20px; border: 1px solid var(--border); }
+        
+        input, textarea, select { width: 100%; padding: 10px; margin: 5px 0 15px; background: var(--bg-dark); border: 1px solid var(--border); color: var(--text-main); border-radius: 4px; }
+        textarea { resize: vertical; min-height: 100px; }
+        
+        .flex-row { display: flex; gap: 15px; }
+        .flex-row > div { flex: 1; }
+
+        button.action-btn { background: var(--accent); color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; }
+        button.action-btn.delete { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
+        button.action-btn.success { background: var(--success); }
+
+        /* Task List */
+        .task-item { display: flex; justify-content: space-between; align-items: center; padding: 15px; background: var(--bg-dark); border-radius: 6px; margin-bottom: 10px; border-left: 4px solid var(--accent); }
+        .task-info h3 { margin-bottom: 5px; font-size: 1.1rem; }
+        .task-meta { font-size: 0.85rem; color: var(--text-muted); display: flex; gap: 15px; }
+        .score-badge { background: rgba(59, 130, 246, 0.2); padding: 3px 8px; border-radius: 12px; color: var(--accent); font-weight: bold; }
+
+        .empty-state { text-align: center; color: var(--text-muted); padding: 40px; }
+
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="sidebar-header">Command Center</div>
+        <div class="nav-item active" onclick="renderFocusMode()" id="nav-focus">🎯 Focus Dashboard</div>
+        <div class="sidebar-header" style="font-size: 0.9rem; color: var(--text-muted); border-top: 1px solid var(--border);">ACTIVE PROJECTS</div>
+        <div class="project-list" id="project-list">
+            <!-- Projects injected here -->
+        </div>
+        <button class="add-btn" onclick="createNewProject()">+ New Project</button>
+    </div>
+
+    <div class="main-content" id="main-content">
+        <!-- Main content injected here -->
+    </div>
+
+    <script>
+        // --- DATA MANAGEMENT ---
+        let data = JSON.parse(localStorage.getItem('founderData')) || {
+            projects: [],
+            tasks: []
+        };
+
+        function saveData() {
+            localStorage.setItem('founderData', JSON.stringify(data));
+        }
+
+        function generateId() {
+            return Math.random().toString(36).substr(2, 9);
+        }
+
+        // --- CORE LOGIC ---
+        function createNewProject() {
+            const name = prompt("Enter Project Name:");
+            if (!name) return;
+            const newProject = {
+                id: generateId(),
+                name: name,
+                breadcrumb: "Just started. Next step: Outline the core goals.",
+                status: 'active'
+            };
+            data.projects.push(newProject);
+            saveData();
+            renderSidebar();
+            renderProject(newProject.id);
+        }
+
+        function updateBreadcrumb(projectId, text) {
+            const project = data.projects.find(p => p.id === projectId);
+            if (project) {
+                project.breadcrumb = text;
+                saveData();
+            }
+        }
+
+        function deleteProject(projectId) {
+            if (confirm("Are you sure? This deletes the project and all its tasks forever.")) {
+                data.projects = data.projects.filter(p => p.id !== projectId);
+                data.tasks = data.tasks.filter(t => t.projectId !== projectId);
+                saveData();
+                renderSidebar();
+                renderFocusMode();
+            }
+        }
+
+        function addTask(projectId) {
+            const title = document.getElementById('new-task-title').value;
+            const impact = parseInt(document.getElementById('new-task-impact').value);
+            const effort = parseInt(document.getElementById('new-task-effort').value);
+            
+            if (!title) { alert("Task needs a title"); return; }
+
+            const score = parseFloat((impact / effort).toFixed(2));
+
+            data.tasks.push({
+                id: generateId(),
+                projectId: projectId,
+                title: title,
+                impact: impact,
+                effort: effort,
+                score: score,
+                completed: false,
+                dateAdded: new Date().toISOString()
+            });
+
+            saveData();
+            renderProject(projectId);
+        }
+
+        function completeTask(taskId, sourceProjectId = null) {
+            data.tasks = data.tasks.filter(t => t.id !== taskId);
+            saveData();
+            if (sourceProjectId) {
+                renderProject(sourceProjectId);
+            } else {
+                renderFocusMode();
+            }
+        }
+
+        // --- RENDER FUNCTIONS ---
+        function renderSidebar() {
+            const list = document.getElementById('project-list');
+            list.innerHTML = '';
+            
+            data.projects.forEach(project => {
+                const div = document.createElement('div');
+                div.className = 'nav-item';
+                div.id = `nav-${project.id}`;
+                div.innerHTML = `📁 ${project.name}`;
+                div.onclick = () => renderProject(project.id);
+                list.appendChild(div);
+            });
+        }
+
+        function setActiveNav(id) {
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            const activeEl = document.getElementById(id);
+            if(activeEl) activeEl.classList.add('active');
+        }
+
+        function renderFocusMode() {
+            setActiveNav('nav-focus');
+            const main = document.getElementById('main-content');
+            
+            // Get uncompleted tasks, sort by highest score (Impact/Effort)
+            let topTasks = data.tasks
+                .filter(t => !t.completed)
+                .sort((a, b) => b.score - a.score)
+                .slice(0, 5); // Show only top 5 to prevent overwhelm
+
+            let html = `
+                <div class="header-area">
+                    <h1>🎯 Focus Dashboard</h1>
+                    <p>Stop thinking about everything. Do these math-prioritized tasks next.</p>
+                </div>
+            `;
+
+            if (topTasks.length === 0) {
+                html += `<div class="empty-state">No active tasks. Go to a project and add some!</div>`;
+            } else {
+                topTasks.forEach(task => {
+                    const project = data.projects.find(p => p.id === task.projectId);
+                    const projectName = project ? project.name : "Unknown Project";
+                    
+                    html += `
+                        <div class="task-item">
+                            <div class="task-info">
+                                <h3>${task.title}</h3>
+                                <div class="task-meta">
+                                    <span>📁 ${projectName}</span>
+                                    <span class="score-badge">Priority Score: ${task.score}</span>
+                                    <span>Impact: ${task.impact} | Effort: ${task.effort}</span>
+                                </div>
+                            </div>
+                            <button class="action-btn success" onclick="completeTask('${task.id}')">✔ Done</button>
+                        </div>
+                    `;
+                });
+            }
+
+            main.innerHTML = html;
+        }
+
+        function renderProject(projectId) {
+            setActiveNav(`nav-${projectId}`);
+            const project = data.projects.find(p => p.id === projectId);
+            if (!project) return;
+
+            const projectTasks = data.tasks
+                .filter(t => t.projectId === projectId && !t.completed)
+                .sort((a, b) => b.score - a.score);
+
+            const main = document.getElementById('main-content');
+            
+            let html = `
+                <div class="header-area" style="display:flex; justify-content: space-between; align-items:flex-start;">
+                    <div>
+                        <h1>${project.name}</h1>
+                        <p>Project Control View</p>
+                    </div>
+                    <button class="action-btn delete" onclick="deleteProject('${project.id}')">Delete Project</button>
+                </div>
+
+                <div class="card" style="border-left: 4px solid var(--success);">
+                    <h3>📝 The Breadcrumb (Context Saver)</h3>
+                    <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom: 10px;">If you pause this project today, what EXACTLY is the next step you need to take when you return? Write it down so you don't forget.</p>
+                    <textarea id="breadcrumb-text" onchange="updateBreadcrumb('${project.id}', this.value)">${project.breadcrumb || ''}</textarea>
+                </div>
+
+                <div class="card">
+                    <h3>+ Add New Task</h3>
+                    <input type="text" id="new-task-title" placeholder="What needs to be done?">
+                    <div class="flex-row">
+                        <div>
+                            <label>Impact (1-10, 10 is game-changing)</label>
+                            <input type="number" id="new-task-impact" min="1" max="10" value="5">
+                        </div>
+                        <div>
+                            <label>Effort (1-10, 10 is extremely hard)</label>
+                            <input type="number" id="new-task-effort" min="1" max="10" value="5">
+                        </div>
+                    </div>
+                    <button class="action-btn" onclick="addTask('${project.id}')">Add Task (Auto-Rank)</button>
+                </div>
+
+                <h3>Prioritized Task List</h3>
+                <div style="margin-top: 15px;">
+            `;
+
+            if (projectTasks.length === 0) {
+                html += `<div class="empty-state">No active tasks for this project.</div>`;
+            } else {
+                projectTasks.forEach(task => {
+                    html += `
+                        <div class="task-item">
+                            <div class="task-info">
+                                <h3>${task.title}</h3>
+                                <div class="task-meta">
+                                    <span class="score-badge">Score: ${task.score}</span>
+                                    <span>Impact: ${task.impact} | Effort: ${task.effort}</span>
+                                </div>
+                            </div>
+                            <button class="action-btn success" onclick="completeTask('${task.id}', '${project.id}')">✔ Done</button>
+                        </div>
+                    `;
+                });
+            }
+
+            html += `</div>`;
+            main.innerHTML = html;
+        }
+
+        // Initialize App
+        renderSidebar();
+        renderFocusMode();
+
+    </script>
+</body>
+</html>
